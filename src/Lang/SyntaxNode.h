@@ -39,7 +39,6 @@ using namespace Util;
     S(BoolConstant)        \
     S(Break)               \
     S(Call)                \
-    S(CapturedPayload)     \
     S(Comptime)            \
     S(Continue)            \
     S(CString)             \
@@ -95,21 +94,29 @@ enum class SyntaxNodeType {
 #undef S
 };
 
+#define ASTStatuses(S) \
+    S(Initialized)     \
+    S(Normalized)      \
+    S(Undetermined)    \
+    S(Bound)           \
+    S(Ambiguous)       \
+    S(BindErrors)      \
+    S(InternalError)
+
 enum class ASTStatus {
-    Initialized,
-    Normalized,
-    Undetermined,
-    Bound,
-    Ambiguous,
-    BindErrors,
-    InternalError,
+#undef S
+#define S(T) T,
+    ASTStatuses(S)
+#undef S
 };
 
 using BindError = std::unexpected<ASTStatus>;
 using BindResult = std::expected<pType, ASTStatus>;
 using BindResults = std::expected<pTypes, ASTStatus>;
 
+extern char const *tag(SyntaxNodeType type);
 extern char const *SyntaxNodeType_name(SyntaxNodeType type);
+extern char const *tag(ASTStatus type);
 extern void        print_indent(std::wostream &os, int indent);
 
 using Label = std::optional<std::wstring>;
@@ -317,17 +324,6 @@ struct Call : public AbstractSyntaxNode {
 
     Call(ASTNode callable, ASTNode arguments, ASTNode function = nullptr);
     ASTNode    normalized(ASTNode const &n) const;
-    BindResult bind(ASTNode const &n) const;
-};
-
-struct CapturedPayload : public AbstractSyntaxNode {
-    std::wstring name;
-    ASTNode      switch_value;
-    ASTNode      switch_case;
-    ASTNode      tag_value;
-
-    CapturedPayload(std::wstring_view const &name, ASTNode switch_value, ASTNode switch_case);
-    CapturedPayload(CapturedPayload const &captured_payload, ASTNode tag_value);
     BindResult bind(ASTNode const &n) const;
 };
 
@@ -716,11 +712,12 @@ struct Struct : public AbstractSyntaxNode {
 };
 
 struct SwitchCase : public AbstractSyntaxNode {
-    ASTNode case_value;
-    ASTNode captured_payload;
-    ASTNode statement;
+    ASTNode                             case_value;
+    std::variant<std::wstring, ASTNode> capture;
+    ASTNode                             statement;
 
-    SwitchCase(ASTNode case_value, ASTNode captured_payload, ASTNode statement);
+    SwitchCase(ASTNode case_value, std::wstring capture, ASTNode statement);
+    SwitchCase(ASTNode case_value, ASTNode var_decl, ASTNode statement);
     ASTNode    normalized(ASTNode const &n) const;
     BindResult bind(ASTNode const &n) const;
 };
@@ -924,7 +921,6 @@ using SyntaxNode = std::variant<Dummy,
     BoolConstant,
     Break,
     Call,
-    CapturedPayload,
     Comptime,
     Continue,
     CString,
@@ -1098,8 +1094,8 @@ struct BinaryOperator {
     Operand     rhs;
     OperandType result;
 
-    bool  matches(ASTNode const &node, pType const &concrete_lhs, pType const &concrete_rhs) const;
-    pType return_type(ASTNode const &node, pType const &lhs_type, pType const &rhs_type) const;
+    bool  matches(ASTNode const &lhs_node, pType const &concrete_lhs, pType const &concrete_rhs) const;
+    pType return_type(ASTNode const &lhs_node, ASTNode const &rhs_node, pType const &lhs_type, pType const &rhs_type) const;
 };
 
 struct AssignOperator {
@@ -1125,6 +1121,7 @@ pType        resolve(ASTNode const &type_node);
 ASTNode      normalize(ASTNode node);
 ASTNodes     normalize(ASTNodes nodes);
 BindResult   bind(ASTNode node);
+ASTNode      lower(ASTNode node);
 ASTNode      coerce(ASTNode node, pType const &type);
 ASTNode      stamp(ASTNode node);
 ASTNodes     stamp(ASTNodes nodes);
@@ -1137,6 +1134,16 @@ ASTNode      fold(ASTNode node);
             return BindError { maybe.error() };                          \
         }                                                                \
         ((__expr)->bound_type);                                          \
+    })
+
+#define TRY_LOWER(expr)                              \
+    ({                                               \
+        auto const &__expr = (expr);                 \
+        auto const  __lowered = Lang::lower(__expr); \
+        if (__lowered == nullptr) {                  \
+            return __lowered;                        \
+        }                                            \
+        (__lowered);                                 \
     })
 
 template<typename R>
@@ -1190,6 +1197,28 @@ std::wostream &operator<<(std::wostream &os, Lang::SyntaxNode const &node);
 namespace std {
 
 using namespace Lang;
+
+template<>
+struct formatter<SyntaxNodeType, wchar_t> : formatter<std::wstring, wchar_t> {
+    template<class FmtContext>
+    FmtContext::iterator format(SyntaxNodeType const &type, FmtContext &ctx) const
+    {
+        std::stringstream out;
+        out << tag(type);
+        return std::ranges::copy(std::move(out).str(), ctx.out()).out;
+    }
+};
+
+template<>
+struct formatter<ASTStatus, wchar_t> : formatter<std::wstring, wchar_t> {
+    template<class FmtContext>
+    FmtContext::iterator format(ASTStatus const &status, FmtContext &ctx) const
+    {
+        std::stringstream out;
+        out << tag(status);
+        return std::ranges::copy(std::move(out).str(), ctx.out()).out;
+    }
+};
 
 template<>
 struct formatter<ASTNode, wchar_t> {

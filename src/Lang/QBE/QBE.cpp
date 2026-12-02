@@ -61,7 +61,7 @@ std::expected<void, std::wstring> compile_qbe(ILProgram const &program)
             } else if (res.value() != 0) {
                 return std::unexpected(std::format(L"qbe failed: {}", as_wstring(qbe.stderr())));
             }
-            Util::Process as { "as", "-o", o_file.string(), s_file.string() };
+            Util::Process as { "as", "-g", "-o", o_file.string(), s_file.string() };
             if (auto res = as.execute(); !res.has_value()) {
                 return std::unexpected(std::format(L"as execution failed: {}", as_wstring(res.error().description)));
             } else if (res.value() != 0) {

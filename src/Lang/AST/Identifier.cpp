@@ -7,12 +7,12 @@
 #include <Util/StringUtil.h>
 #include <Util/Utf8.h>
 
+#include <Lang/Lower.h>
 #include <Lang/Operator.h>
 #include <Lang/Parser.h>
+#include <Lang/QBE/QBE.h>
 #include <Lang/SyntaxNode.h>
 #include <Lang/Type.h>
-
-#include <Lang/QBE/QBE.h>
 
 namespace Lang {
 
@@ -93,4 +93,10 @@ BindResult VariableDeclaration::bind(ASTNode const &n) const
     return my_type;
 }
 
+template<>
+ASTNode lower(ASTNode n, VariableDeclaration &impl)
+{
+    impl.initializer = TRY_LOWER(impl.initializer);
+    return n;
+}
 }

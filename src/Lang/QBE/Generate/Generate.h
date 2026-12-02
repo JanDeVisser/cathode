@@ -41,8 +41,6 @@ GenResult generate_qbe_node(ASTNode const &n, Break const &impl, QBEContext &ctx
 template<>
 GenResult generate_qbe_node(ASTNode const &n, Call const &impl, QBEContext &ctx);
 template<>
-GenResult generate_qbe_node(ASTNode const &, CapturedPayload const &impl, QBEContext &ctx);
-template<>
 GenResult generate_qbe_node(ASTNode const &, Comptime const &impl, QBEContext &ctx);
 template<>
 GenResult generate_qbe_node(ASTNode const &n, Void const &, QBEContext &);

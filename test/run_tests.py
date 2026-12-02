@@ -61,7 +61,9 @@ def check_stream(script, what, stream):
     return ret
 
 
-def test_compile(name, script, compiler_output) -> tuple[bool | None, bool | None]:
+def test_compile(
+    name: str, script: dict, compiler_output: bool = False, debug: bool = False
+) -> tuple[bool | None, bool | None]:
     remove_file(name)
     remove_file("stdout")
     remove_file("stderr")
@@ -72,34 +74,51 @@ def test_compile(name, script, compiler_output) -> tuple[bool | None, bool | Non
     output = []
 
     try:
-        with open("stdout", "w+") as out, open("stderr", "w+") as err:
+        if not debug:
+            with open("stdout", "w+") as out, open("stderr", "w+") as err:
+                cmdline = [
+                    CATHODE,
+                    "--verbose",
+                    "--dump-trees",
+                    "--keep-assembly",
+                    "compile",
+                    f"{name}.cth",
+                ]
+
+                ex = subprocess.call(cmdline, stdout=out, stderr=err)
+                out.seek(0)
+                err.seek(0)
+
+                error = []
+                error.extend(check_stream(script, script["comptime_stdout"], out))
+                error.extend(check_stream(script, script["comptime_stderr"], err))
+                output.extend(error)
+
+                out.seek(0)
+                err.seek(0)
+                output.extend([line for line in out])
+                output.extend([line for line in err])
+
+            if len(error) == 0:
+                if not os.access(f"./{name}", os.R_OK or os.X_OK):
+                    return (False, None)
+            else:
+                return (False, None)
+
+        else:
             cmdline = [
+                "lldb",
                 CATHODE,
+                "--",
                 "--verbose",
                 "--dump-trees",
                 "--keep-assembly",
                 "compile",
                 f"{name}.cth",
             ]
-            ex = subprocess.call(cmdline, stdout=out, stderr=err)
-            out.seek(0)
-            err.seek(0)
 
-            error = []
-            error.extend(check_stream(script, script["comptime_stdout"], out))
-            error.extend(check_stream(script, script["comptime_stderr"], err))
-            output.extend(error)
-
-            out.seek(0)
-            err.seek(0)
-            output.extend([line for line in out])
-            output.extend([line for line in err])
-
-        if len(error) == 0:
-            if not os.access(f"./{name}", os.R_OK or os.X_OK):
-                return (False, None)
-        else:
-            return (False, None)
+            ex = subprocess.call(cmdline)
+            return (ex == 0, None)
 
         os.remove("stdout")
         os.remove("stderr")
@@ -171,46 +190,55 @@ def test_eval(name, script) -> bool:
 
 
 def test_script(
-    name: str, compiler_output: bool, suppress_ok: bool
-) -> tuple[None | bool, None | bool, None | bool]:
+    name: str, compiler_output: bool, suppress_ok: bool, debug: bool = False
+) -> bool:
     name = name.removesuffix(".cth")
 
     with open(name + ".json") as fd:
         script = json.load(fd)
 
     result: tuple[None | bool, None | bool, None | bool]
+    ret: bool = False
     if "no-compile" not in script:
-        res = test_compile(name, script, compiler_output)
+        res = test_compile(name, script, compiler_output, debug)
         eval = None
-        if res[1] and "no-eval" not in script:
+        ret = bool(res[1])
+        if ret and "no-eval" not in script:
             eval = test_eval(name, script)
+            ret = bool(eval)
         result = (res[0], res[1], eval)
     else:
         result = (None, None, None)
-    if not suppress_ok or not result[2]:
-        print(
-            f"{name:<25}{print_value(result[0])} {print_value(result[1])} {print_value(result[2])}"
-        )
+        ret = True
+    print(
+        f"{name:<25}{print_value(result[0])} {print_value(result[1])} {print_value(result[2])}",
+        end="",
+        flush=True,
+    )
+    if suppress_ok and ret:
+        print("\r", end="", flush=True)
+    else:
+        print()
     if compiler_output:
         print_file(f"{name}.cth", f"Test program {name}.cth")
         print_file(f".cathode/{name}.out", "Compiler output")
         print_file(f".cathode/{name}.ssa", "QBE program")
 
-    return result
+    return ret
 
 
 def run_tests(names, break_on_failure, suppress_ok):
     print("                         Comptime Compiled   Eval")
     print("===================================================")
     for n in names:
-        if not test_script(n, False, suppress_ok)[2] and break_on_failure:
+        if not test_script(n, False, suppress_ok) and break_on_failure:
             break
 
 
-def run_one_test(name, verbose=False):
+def run_one_test(name, verbose=False, debug=False):
     print("                         Comptime Compiled   Eval")
     print("===================================================")
-    test_script(name, verbose, False)
+    test_script(name, verbose, False, debug)
 
 
 def load_test_names():
@@ -353,7 +381,7 @@ index_tests = subparsers.add_parser(
     help="Displays an index of all registered tests. Output can be used by run_tests add-all",
 )
 
-make_all = subparsers.add_parser(
+make = subparsers.add_parser(
     "make",
     help="Builds the cathode compiler",
 )
@@ -393,6 +421,13 @@ run_one.add_argument(
     "--verbose",
     action="store_true",
     help="Show compiler logging output",
+)
+
+run_one.add_argument(
+    "-d",
+    "--debug",
+    action="store_true",
+    help="Debug compiler execution",
 )
 
 run_some = subparsers.add_parser(
@@ -481,7 +516,7 @@ if args.cmd == "all":
 if args.cmd == "make":
     build_compiler()
 if args.cmd == "one":
-    run_one_test(args.test[0], args.verbose)
+    run_one_test(args.test[0], args.verbose, args.debug)
 if args.cmd == "some":
     run_tests(args.test, args.break_on_failure, args.suppress_ok)
 if args.cmd == "create":

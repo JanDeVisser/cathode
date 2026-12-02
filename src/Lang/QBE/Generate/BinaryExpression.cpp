@@ -1,6 +1,6 @@
+#include <Lang/Operator.h>
 #include <Lang/QBE/Generate/Generate.h>
-
-#include "Lang/Type.h"
+#include <Lang/Type.h>
 
 namespace Lang::QBE {
 
@@ -8,35 +8,35 @@ GenBinExpr make_binexpr(ASTNode const &n, QBEOperand lhs, Operator op, QBEOperan
 {
     pType const &lhs_type = lhs.ptype;
     pType const &rhs_type = rhs.ptype;
-    if (is<ReferenceType>(lhs_type) || is<ReferenceType>(rhs_type)) {
-        return std::visit(
-            overloads {
-                [&n, &lhs, &op, &rhs, &ctx](ReferenceType const &, auto const &) -> GenBinExpr {
-                    lhs = TRY_ENSURE_GENERATED(lhs, ctx);
-                    lhs = TRY_DEREFERENCE(lhs, ctx);
-                    return make_binexpr(n, lhs, op, rhs, ctx);
-                },
-                [&n, &lhs, &op, &rhs, &ctx](auto const &, ReferenceType const &) -> GenBinExpr {
-                    rhs = TRY_ENSURE_GENERATED(rhs, ctx);
-                    rhs = TRY_DEREFERENCE(rhs, ctx);
-                    return make_binexpr(n, lhs, op, rhs, ctx);
-                },
-                [&n, &lhs, &op, &rhs, &ctx](ReferenceType const &, ReferenceType const &) -> GenBinExpr {
-                    lhs = TRY_ENSURE_GENERATED(lhs, ctx);
-                    lhs = TRY_DEREFERENCE(lhs, ctx);
-                    rhs = TRY_ENSURE_GENERATED(rhs, ctx);
-                    rhs = TRY_DEREFERENCE(rhs, ctx);
-                    return make_binexpr(n, lhs, op, rhs, ctx);
-                },
-                [](auto const &, auto const &) -> GenBinExpr {
-                    UNREACHABLE();
-                }
-
-            },
-            lhs_type->description, rhs_type->description);
-    }
+    auto         deref_rhs = [&n, &lhs, &op, &rhs, &ctx]() -> GenBinExpr {
+        rhs = TRY_ENSURE_GENERATED(rhs, ctx);
+        rhs = TRY_DEREFERENCE(rhs, ctx);
+        return make_binexpr(n, lhs, op, rhs, ctx);
+    };
     return std::visit(
         overloads {
+            // Disambiguate (X, ReferenceType) for overloads below that are specialized on lhs only:
+            [&deref_rhs](StructType const &, ReferenceType const &) -> GenBinExpr {
+                return deref_rhs();
+            },
+            [&deref_rhs](TypeType const &, ReferenceType const &) -> GenBinExpr {
+                return deref_rhs();
+            },
+            [&n, &lhs, &op, &rhs, &ctx](ReferenceType const &, auto const &) -> GenBinExpr {
+                lhs = TRY_ENSURE_GENERATED(lhs, ctx);
+                lhs = TRY_DEREFERENCE(lhs, ctx);
+                return make_binexpr(n, lhs, op, rhs, ctx);
+            },
+            [&deref_rhs](auto const &, ReferenceType const &) -> GenBinExpr {
+                return deref_rhs();
+            },
+            [&n, &lhs, &op, &rhs, &ctx](ReferenceType const &, ReferenceType const &) -> GenBinExpr {
+                lhs = TRY_ENSURE_GENERATED(lhs, ctx);
+                lhs = TRY_DEREFERENCE(lhs, ctx);
+                rhs = TRY_ENSURE_GENERATED(rhs, ctx);
+                rhs = TRY_DEREFERENCE(rhs, ctx);
+                return make_binexpr(n, lhs, op, rhs, ctx);
+            },
             [&n, &lhs, &op, &rhs, &ctx](StructType const &strukt, auto const &) -> GenBinExpr {
                 if (op == Operator::MemberAccess) {
                     lhs = TRY_ENSURE_GENERATED(lhs, ctx);
@@ -65,11 +65,20 @@ GenBinExpr make_binexpr(ASTNode const &n, QBEOperand lhs, Operator op, QBEOperan
                 return QBEBinExpr { n, lhs, op, rhs };
             },
             [&n, &lhs, &op, &rhs, &ctx](TaggedUnionType const &tagged_union, TaggedUnionType const &) -> GenBinExpr {
-                if (op == Operator::MemberAccess) {
-                    auto const &value = get<Tag>(rhs.node).tag_value;
+                switch (op) {
+                case Operator::MemberAccess: {
                     lhs = TRY_ENSURE_GENERATED(lhs, ctx);
                     lhs = TRY_DEREFERENCE(lhs, ctx);
-                    rhs.set_value(ILValue::integer(value, qbe_type(tagged_union.underlying())));
+                    rhs.set_value(ILValue::integer(get<Tag>(rhs.node).tag_value, qbe_type(tagged_union.underlying())));
+                    break;
+                }
+                case Operator::Equals: {
+                    lhs = TRY_ENSURE_GENERATED(lhs, ctx);
+                    lhs = TRY_DEREFERENCE(lhs, ctx);
+                    rhs.set_value(ILValue::integer(get<Tag>(rhs.node).tag_value, qbe_type(tagged_union.underlying())));
+                    break;
+                }
+                default:
                 }
                 return QBEBinExpr { n, lhs, op, rhs };
             },
@@ -103,8 +112,8 @@ GenResult generate_qbe_node(ASTNode const &n, BinaryExpression const &impl, QBEC
     if (!res) {
         return std::unexpected(res.error());
     }
-    trace(QBE, L"binexpr {} {} {}", res.value().lhs.get_value(), as_wstring(Operator_name(res.value().op)), res.value().rhs.get_value());
+    auto const &lhs_value { res.value().lhs.get_value(ctx) };
+    auto const &rhs_value { res.value().rhs.get_value(ctx) };
     return qbe_operator(res.value(), ctx);
 }
-
 }

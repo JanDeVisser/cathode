@@ -337,6 +337,16 @@ QBEValue evaluate_Sizeof(QBEValue const &lhs, QBEValue const &)
     return QBEValue { size_of(lhs.type) };
 }
 
+QBEValue evaluate_ConditionalUnwrap(QBEValue const &lhs, QBEValue const &rhs)
+{
+    fatal("Cannot unwrap a value");
+}
+
+QBEValue evaluate_UnconditionalUnwrap(QBEValue const &lhs, QBEValue const &rhs)
+{
+    fatal("Cannot unwrap a value");
+}
+
 QBEValue evaluate_Unwrap(QBEValue const &lhs, QBEValue const &rhs)
 {
     fatal("Cannot unwrap a value");

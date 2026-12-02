@@ -4,17 +4,18 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include <ranges>
+
 #include <Util/Enumerate.h>
 #include <Util/StringUtil.h>
 #include <Util/Utf8.h>
 
+#include <Lang/Lower.h>
 #include <Lang/Operator.h>
 #include <Lang/Parser.h>
+#include <Lang/QBE/QBE.h>
 #include <Lang/SyntaxNode.h>
 #include <Lang/Type.h>
-
-#include <Lang/QBE/QBE.h>
-#include <ranges>
 
 namespace Lang {
 
@@ -100,6 +101,15 @@ ASTNode ArgumentList::normalized(ASTNode const &n) const
 BindResult ArgumentList::bind(ASTNode const &n) const
 {
     return TypeRegistry::the().typelist_of(try_bind_nodes(arguments));
+}
+
+template<>
+ASTNode lower(ASTNode n, ArgumentList &impl)
+{
+    for (auto ix = 0ul; ix < impl.arguments.size(); ++ix) {
+        impl.arguments[ix] = TRY_LOWER(impl.arguments[ix]);
+    }
+    return n;
 }
 
 Call::Call(ASTNode callable, ASTNode args, ASTNode function)
@@ -314,6 +324,13 @@ BindResult Call::bind(ASTNode const &n) const
     return n.bind_error(L"Unresolved function `{}{}`", name, arg_types->to_string());
 }
 
+template<>
+ASTNode lower(ASTNode n, Call &impl)
+{
+    impl.arguments = TRY_LOWER(impl.arguments);
+    return n;
+}
+
 ExternLink::ExternLink(std::wstring link_name)
     : link_name(std::move(link_name))
 {
@@ -420,6 +437,13 @@ BindResult FunctionDefinition::bind(ASTNode const &n) const
     }
     TRY_BIND(implementation);
     return t;
+}
+
+template<>
+ASTNode lower(ASTNode n, FunctionDefinition &impl)
+{
+    impl.implementation = TRY_LOWER(impl.implementation);
+    return n;
 }
 
 Parameter::Parameter(std::wstring name, ASTNode type_name)

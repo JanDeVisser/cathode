@@ -36,7 +36,8 @@ static ASTNode parse_extern(Parser &parser);
 static ASTNode parse_func_decl(Parser &parser, Parser::Token const &func);
 static ASTNode parse_c_type(Parser &parser);
 static ASTNode parse_c_func_decl(Parser &parser);
-static ASTNode parse_switch(Parser &parser);
+
+ASTNode parse_switch(Parser &parser);
 
 std::vector<Parser::OperatorDef> Parser::operators {
     { Operator::Add, '+', 11 },
@@ -1735,76 +1736,6 @@ ASTNode Parser::parse_var_decl()
         initializer,
         is_const);
     return ret;
-}
-
-ASTNode parse_switch(Parser &parser)
-{
-    auto &lexer { parser.lexer };
-    Label label;
-    auto  location { lexer.peek().location };
-    if (lexer.has_lookback(1)
-        && lexer.lookback(0).matches_symbol(':')
-        && lexer.lookback(1).matches(TokenKind::Identifier)) {
-        label = parser.text_of(lexer.lookback(1));
-        location = lexer.lookback(1).location;
-    }
-    lexer.lex();
-    auto switch_value = parser.parse_expression();
-    if (switch_value == nullptr) {
-        return nullptr;
-    }
-    if (!lexer.expect_symbol('{')) {
-        parser.append(lexer.last_location, "Expected `{` opening `switch` statement");
-        return nullptr;
-    }
-    ASTNodes cases;
-    if (!lexer.accept_symbol('}')) {
-        do {
-            auto value { parser.parse_expression() };
-            if (value == nullptr) {
-                return nullptr;
-            }
-            ASTNode captured_payload { nullptr };
-            if (lexer.accept_symbol('{')) {
-                if (auto res { lexer.expect_identifier() }; !res) {
-                    parser.append(res.error(), "Expected captured payload name");
-                    return nullptr;
-                } else {
-                    captured_payload = parser.make_node<CapturedPayload>(res.value().location, std::wstring(parser.text_of(res.value())), switch_value, value);
-                }
-                if (!lexer.expect_symbol('}')) {
-                    parser.append(lexer.last_location, L"Expected `}}` to terminate the captured payload `{}`", get<Identifier>(captured_payload).identifier);
-                }
-            }
-            if (auto res { lexer.expect_keyword(LangKeyword::SwitchCase) }; !res) {
-                parser.append(res.error().location, "Expected `=>` in switch case");
-                return nullptr;
-            }
-            auto statement { parser.parse_statement() };
-            if (statement == nullptr) {
-                return nullptr;
-            }
-            if (captured_payload != nullptr) {
-                ASTNodes statements;
-                auto     captured_payload_node { std::get<CapturedPayload>(captured_payload->node) };
-                auto     var_decl = parser.make_node<VariableDeclaration>(
-                    captured_payload->location,
-                    captured_payload_node.name,
-                    nullptr,
-                    captured_payload,
-                    true);
-                statements.push_back(var_decl);
-                statements.push_back(statement);
-                statement = parser.make_node<Block>(captured_payload->location, statements);
-            }
-            if (auto res { lexer.expect_symbol(';') }; !res) {
-                parser.append(lexer.last_location, "Expected `;` terminating switch case");
-                return nullptr;
-            }
-            cases.emplace_back(parser.make_node<SwitchCase>(value->location + lexer.last_location, value, captured_payload, statement));
-        } while (!lexer.accept_symbol('}'));
-    }
-    return parser.make_node<SwitchStatement>(location + lexer.last_location, label, switch_value, cases);
 }
 
 ASTNode Parser::parse_while()

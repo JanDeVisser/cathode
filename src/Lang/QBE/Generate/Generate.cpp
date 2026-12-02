@@ -4,6 +4,8 @@
 #include <Lang/QBE/Generate/Generate.h>
 #include <Lang/QBE/QBE.h>
 
+#include "Lang/Type.h"
+
 namespace Lang::QBE {
 
 GenResult QBEOperand::get_value(QBEContext &ctx)
@@ -23,7 +25,7 @@ static intptr_t raw_assign(ILValue const &lhs, ILValue const &rhs, pType const &
 template<class T>
 intptr_t raw_assign(ILValue const &lhs, ILValue const &rhs, T const &, QBEContext &ctx)
 {
-    trace(Eval, L"raw_assign({})", demangle<T>());
+    trace(QBE, L"raw_assign({})", demangle<T>());
     ctx.add_operation(
         StoreDef {
             rhs,
@@ -344,6 +346,19 @@ GenResult assign(QBEOperand const &lhs, ASTNode const &rhs, QBEContext &ctx)
                         ILValue::integer(flag_value, ILBaseType::B),
                         flag_ptr,
                     });
+            },
+            [&ctx, &lhs, &rhs_value](ReferenceType const &lhs_descr, ReferenceType const &rhs_descr) {
+                assert(rhs_descr.referencing == lhs_descr.referencing);
+                ctx += BlitDef { rhs_value.get_value(), lhs.get_value(), lhs_descr.referencing->size_of() };
+            },
+            [&ctx, &lhs, &rhs, &rhs_value](ReferenceType const &ref, auto const &) {
+                assert(ref.referencing == rhs->bound_type);
+                // assert(rhs_value.get_value().can_reference());
+                if (!qbe_first_class_type(rhs->bound_type)) {
+                    ctx += CopyDef { rhs_value.get_value(), lhs.get_value() };
+                } else {
+                    ctx += StoreDef { rhs_value.get_value(), lhs.get_value() };
+                }
             },
             [&ctx, &lhs, &rhs_value](auto const &lhs_descr, auto const &rhs_descr) {
                 trace(QBE, L"generic assign({}, {})", demangle<decltype(lhs_descr)>(), demangle<decltype(rhs_descr)>());

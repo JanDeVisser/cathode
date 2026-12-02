@@ -18,7 +18,6 @@ add_library(
         Generate/Block.cpp
         Generate/Break.cpp
         Generate/Call.cpp
-        Generate/CapturedPayload.cpp
         Generate/Comptime.cpp
         Generate/Constant.cpp
         Generate/DeferStatement.cpp

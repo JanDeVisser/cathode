@@ -10,12 +10,12 @@
 #include <Util/Utf8.h>
 
 #include <Lang/Config.h>
+#include <Lang/Lower.h>
 #include <Lang/Operator.h>
 #include <Lang/Parser.h>
+#include <Lang/QBE/QBE.h>
 #include <Lang/SyntaxNode.h>
 #include <Lang/Type.h>
-
-#include <Lang/QBE/QBE.h>
 
 namespace Lang {
 
@@ -131,6 +131,15 @@ BindResult Module::bind(ASTNode const &) const
     return TypeRegistry::void_;
 }
 
+template<>
+ASTNode lower(ASTNode n, Module &impl)
+{
+    for (auto ix = 0ul; ix < impl.statements.size(); ++ix) {
+        impl.statements[ix] = TRY_LOWER(impl.statements[ix]);
+    }
+    return n;
+}
+
 ModuleProxy::ModuleProxy(std::wstring name, ASTNode module)
     : name(std::move(name))
     , module(std::move(module))
@@ -191,6 +200,19 @@ BindResult Program::bind(ASTNode const &n) const
     try_bind_nodes(statements);
     try_bind_nodes(parser.modules | std::ranges::views::values);
     return TypeRegistry::void_;
+}
+
+template<>
+ASTNode lower(ASTNode n, Program &impl)
+{
+    auto &parser { *(n.repo) };
+    for (auto ix = 0ul; ix < impl.statements.size(); ++ix) {
+        impl.statements[ix] = TRY_LOWER(impl.statements[ix]);
+    }
+    for (auto [name, mod] : parser.modules) {
+        parser.modules[name] = TRY_LOWER(mod);
+    }
+    return n;
 }
 
 PublicDeclaration::PublicDeclaration(std::wstring name, ASTNode declaration)

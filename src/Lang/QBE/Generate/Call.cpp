@@ -34,6 +34,12 @@ GenResult generate_qbe_node(ASTNode const &n, Call const &impl, QBEContext &ctx)
                 [](FloatType const &) -> size_t {
                     return 0;
                 },
+                [](ReferenceType const &) -> size_t {
+                    return 0;
+                },
+                [](PointerType const &) -> size_t {
+                    return 0;
+                },
                 [&n](auto const &) -> size_t {
                     return n->bound_type->size_of();
                 } },
@@ -58,15 +64,9 @@ GenResult generate_qbe_node(ASTNode const &n, Call const &impl, QBEContext &ctx)
             trace(QBE, "param not reference, arg is reference");
             auto temp { ctx.add_temporary(param->bound_type) };
             auto arg_alloc { ILValue::temporary(temp.index, param->bound_type) };
-            auto ptr { ILValue::local(++ctx.next_var, ILBaseType::L) };
-            ctx.add_operation(
-                LoadDef {
-                    TRY_GENERATE(arg, ctx).get_value(),
-                    ptr,
-                });
             ctx.add_operation(
                 BlitDef {
-                    ptr,
+                    TRY_GENERATE(arg, ctx).get_value(),
                     arg_alloc,
                     param->bound_type->size_of(),
                 });

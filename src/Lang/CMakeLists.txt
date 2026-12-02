@@ -13,7 +13,6 @@ add_library(
         Stamp.cpp
         SyntaxNode.cpp
         Type.cpp
-        AST/Call.cpp
         AST/Constant.cpp
         AST/ControlFlow.cpp
         AST/Defer.cpp

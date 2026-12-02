@@ -105,7 +105,7 @@ struct Builder {
         if (has_option("stop-after-parse")) {
             return false;
         }
-        if (!normalize() || !bind()) {
+        if (!normalize() || !bind() || !lower()) {
             log_error("Semantic analysis failed");
             return false;
         }
@@ -258,6 +258,25 @@ struct Builder {
             return false;
         }
         info("Second phase of semantic analysis succeeded after {} pass(es)", parser.pass);
+        if (has_option("dump-trees")) {
+            dump(parser.program, std::cerr);
+        }
+        return true;
+    }
+
+    bool lower()
+    {
+        auto lowered = Lang::lower(parser.program);
+        if (!parser.errors.empty()) {
+            log_error("Error(s) found during AST transformation");
+            for (auto const &err : parser.errors) {
+                log_error("{}:{} {}", err.location.line + 1, err.location.column + 1, err.message);
+            }
+            return false;
+        }
+        assert(lowered);
+        parser.program = lowered;
+        info("AST transformation succeeded");
         if (has_option("dump-trees")) {
             dump(parser.program, std::cerr);
         }

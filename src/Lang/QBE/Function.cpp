@@ -81,6 +81,7 @@ ILFunction::ILFunction(ILFile &file, std::wstring name, pType return_type, bool 
 
 ILBinding const &ILFunction::add(std::wstring_view name, pType type)
 {
+    trace(QBE, L"Adding name `{}` with type `{}` to function `{}`", name, type->to_string(), name);
     auto  value { ILValue::variable(variables.size(), type) };
     auto &ret { variables.emplace_back(std::wstring { name }, std::move(type), variables.size(), std::move(value)) };
     return ret;

@@ -9,6 +9,7 @@
 #include <Util/StringUtil.h>
 #include <Util/Utf8.h>
 
+#include <Lang/Lower.h>
 #include <Lang/Operator.h>
 #include <Lang/Parser.h>
 #include <Lang/QBE/QBE.h>
@@ -49,6 +50,15 @@ BindResult Block::bind(ASTNode const &) const
         return types.back();
     }
     return TypeRegistry::void_;
+}
+
+template<>
+ASTNode lower(ASTNode n, Block &impl)
+{
+    for (auto ix = 0ul; ix < impl.statements.size(); ++ix) {
+        impl.statements[ix] = TRY_LOWER(impl.statements[ix]);
+    }
+    return n;
 }
 
 Break::Break(Label label, ASTNode block)
@@ -149,6 +159,14 @@ BindResult ForStatement::bind(ASTNode const &n) const
     return statement->bound_type;
 }
 
+template<>
+ASTNode lower(ASTNode n, ForStatement &impl)
+{
+    impl.range_expr = TRY_LOWER(impl.range_expr);
+    impl.statement = TRY_LOWER(impl.statement);
+    return n;
+}
+
 IfStatement::IfStatement(ASTNode condition, ASTNode if_branch, ASTNode else_branch, Label label)
     : condition(condition)
     , if_branch(if_branch)
@@ -187,6 +205,15 @@ BindResult IfStatement::bind(ASTNode const &n) const
     return BindError { ASTStatus::Ambiguous };
 }
 
+template<>
+ASTNode lower(ASTNode n, IfStatement &impl)
+{
+    impl.condition = TRY_LOWER(impl.condition);
+    impl.if_branch = TRY_LOWER(impl.if_branch);
+    impl.else_branch = (impl.else_branch) ? TRY_LOWER(impl.else_branch) : nullptr;
+    return n;
+}
+
 LoopStatement::LoopStatement(Label label, ASTNode statement)
     : label(std::move(label))
     , statement(std::move(statement))
@@ -203,6 +230,13 @@ ASTNode LoopStatement::normalized(ASTNode const &n) const
 BindResult LoopStatement::bind(ASTNode const &) const
 {
     return TRY_BIND(statement);
+}
+
+template<>
+ASTNode lower(ASTNode n, LoopStatement &impl)
+{
+    impl.statement = TRY_LOWER(impl.statement);
+    return n;
 }
 
 Return::Return(ASTNode expression)
@@ -241,6 +275,15 @@ BindResult Return::bind(ASTNode const &n) const
     return return_type;
 }
 
+template<>
+ASTNode lower(ASTNode n, Return &impl)
+{
+    if (impl.expression) {
+        impl.expression = TRY_LOWER(impl.expression);
+    }
+    return n;
+}
+
 SliceIterator::SliceIterator(ASTNode slice)
     : slice(std::move(slice))
 {
@@ -270,6 +313,14 @@ BindResult WhileStatement::bind(ASTNode const &n) const
     return TRY_BIND(statement);
 }
 
+template<>
+ASTNode lower(ASTNode n, WhileStatement &impl)
+{
+    impl.condition = TRY_LOWER(impl.condition);
+    impl.statement = TRY_LOWER(impl.statement);
+    return n;
+}
+
 Yield::Yield(Label label, ASTNode statement)
     : label(std::move(label))
     , statement(std::move(statement))
@@ -286,4 +337,10 @@ BindResult Yield::bind(ASTNode const &) const
     return TRY_BIND(statement);
 }
 
+template<>
+ASTNode lower(ASTNode n, Yield &impl)
+{
+    impl.statement = TRY_LOWER(impl.statement);
+    return n;
+}
 }

@@ -262,12 +262,25 @@ ASTNode make_node(ASTNode from, Args &&...args)
 }
 
 template<typename Node, typename... Args>
+ASTNode make_bound_node(Parser &parser, TokenLocation const &location, pType const &type, Args &&...args)
+{
+    ASTNode ret = parser.make_node<Node>(location, std::forward<Args>(args)...);
+    ret->ns = nullptr;
+    ret->supercedes = nullptr;
+    ret->status = ASTStatus::Bound;
+    ret->bound_type = type;
+    return ret;
+}
+
+template<typename Node, typename... Args>
 ASTNode supercede(ASTNode from, Args &&...args)
 {
     ASTNode ret = from.repo->make_node<Node>(from->location, std::forward<Args>(args)...);
     ret->ns = from->ns;
     ret->supercedes = from;
     from->superceded_by = ret;
+    ret->status = from->status;
+    ret->bound_type = from->bound_type;
     return ret;
 }
 

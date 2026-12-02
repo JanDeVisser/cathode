@@ -44,7 +44,6 @@ namespace Lang {
     S(DynArray)            \
     S(RangeType)           \
     S(EnumType)            \
-    S(TaggedUnionTag)      \
     S(TaggedUnionType)     \
     S(OptionalType)        \
     S(ResultType)          \
@@ -392,24 +391,10 @@ struct EnumType {
     std::wstring                encode() const;
 };
 
-struct TaggedUnionTag {
-    pType   tagged_union;
-    int64_t value;
-    pType   payload;
-
-    std::wstring                to_string() const;
-    std::wstring                encode() const;
-    intptr_t                    size_of() const;
-    intptr_t                    align_of() const;
-    pType                       underlying() const;
-    std::optional<std::wstring> label_for() const;
-};
-
 struct TaggedUnionType {
     struct Tag {
         int64_t value;
         pType   payload;
-        pType   taggedunion_tag { nullptr };
     };
     using Tags = std::vector<Tag>;
 
@@ -422,7 +407,6 @@ struct TaggedUnionType {
     bool                        is_valid(std::wstring_view label) const;
     std::optional<int64_t>      value_for(std::wstring_view label) const;
     std::optional<std::wstring> label_for(int64_t value) const;
-    pType                       tagged_union_tag_type(int64_t tag) const;
     pType                       payload_for(std::wstring_view label) const;
     pType                       payload_for(int64_t tag) const;
     pType                       underlying() const;
@@ -585,6 +569,14 @@ template<class N>
 N const &get(pType const &type)
 {
     assert(type);
+    if (!std::holds_alternative<N>(type->description)) {
+        auto n = std::visit(
+            [](auto const &d) -> char const * {
+                return typeid(decltype(d)).name();
+            },
+            type->description);
+        fatal(L"Type does not hold a `{}` description but a `{}`", demangle<N>(), demangle(n));
+    }
     return std::get<N>(type->description);
 }
 
@@ -656,12 +648,6 @@ template<enumerated_type E>
 std::optional<std::wstring> label_for(E const &type, int64_t value)
 {
     return type.label_for(value).value_or(L"??");
-}
-
-template<>
-inline std::optional<std::wstring> label_for(TaggedUnionTag const &type, int64_t value)
-{
-    return get<TaggedUnionType>(type.tagged_union).label_for(value);
 }
 
 std::optional<std::wstring> label_for(pType const &type, int64_t value);

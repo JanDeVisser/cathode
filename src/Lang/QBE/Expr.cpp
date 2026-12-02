@@ -122,6 +122,14 @@ void check_tagged_union(QBEOperand const &val, TaggedUnionType const &tagged_uni
         JnzDef { eql, value_ok, value_not_ok };
 }
 
+void tagged_union_must(QBEOperand const &val, TaggedUnionType const &tagged_union, int64_t value, QBEContext &ctx)
+{
+    check_tagged_union(val, tagged_union, value, QBELabel { LabelType::Top, ctx.current_node.back() }, { LabelType::Else, ctx.current_node.back() }, ctx);
+    ctx += LabelDef { LabelType::Top, ctx.current_node.back() };
+    qbe_abort(empty_optional, ctx);
+    ctx += LabelDef { LabelType::Else, ctx.current_node.back() };
+}
+
 static void optional_must(QBEOperand const &val, OptionalType const &optional, QBEContext &ctx)
 {
     check_optional(val, optional, QBELabel { LabelType::Top, ctx.current_node.back() }, { LabelType::Else, ctx.current_node.back() }, ctx);
@@ -136,16 +144,6 @@ static void result_must(bool success, QBEOperand const &val, ResultType const &r
     ctx += LabelDef { LabelType::Top, ctx.current_node.back() };
     qbe_abort((success) ? result_error : result_success, ctx);
     ctx += LabelDef { LabelType::Else, ctx.current_node.back() };
-}
-
-static void tagged_union_must(QBEOperand const &val, TaggedUnionTag const &tagged_union_tag, QBEContext &ctx)
-{
-    QBELabel carry_on = QBELabel { LabelType::Else, ctx.current_node.back() };
-    QBELabel abort_mission = QBELabel { LabelType::Top, ctx.current_node.back() };
-    check_tagged_union(val, get<TaggedUnionType>(tagged_union_tag.tagged_union), tagged_union_tag.value, abort_mission, carry_on, ctx);
-    ctx += LabelDef { abort_mission };
-    qbe_abort(wrong_tagged_value, ctx);
-    ctx += LabelDef { carry_on };
 }
 
 static GenResult unwrap_optional(ASTNode const &unwrapped, QBEOperand const &optional, QBEContext &ctx)
@@ -396,6 +394,62 @@ GenResult qbe_operator(QBEBinExpr const &expr, EnumType const &lhs, TypeType con
     NYI("QBE mapping for type operator `{}`", Operator_name(expr.op));
 }
 
+GenResult qbe_operator(QBEBinExpr const &expr, TaggedUnionType const &lhs_type, TaggedUnionType const &rhs_type, QBEContext &ctx)
+{
+    if (expr.op == Operator::ConditionalUnwrap || expr.op == Operator::UnconditionalUnwrap) {
+        auto deref = TRY_DEREFERENCE(expr.lhs, ctx);
+        assert(is<Tag>(expr.rhs.node));
+        auto const &tag { get<Tag>(expr.rhs.node)};
+        if (expr.op == Operator::ConditionalUnwrap) {
+            tagged_union_must(deref, lhs_type, tag.tag_value, ctx);
+        }
+        return unwrap_tagged_union(expr.node, deref, ctx);
+    }
+    if (expr.op == Operator::UnconditionalUnwrap) {
+        auto deref = TRY_DEREFERENCE(expr.lhs, ctx);
+        assert(is<Tag>(expr.rhs.node));
+        auto const &tag { get<Tag>(expr.rhs.node)};
+        tagged_union_must(deref, lhs_type, tag.tag_value, ctx);
+        return unwrap_tagged_union(expr.node, deref, ctx);
+    }
+    auto make_value = [&ctx](QBEOperand const &val, TaggedUnionType const &tagged_union) -> ILValueResult {
+        auto deref = TRY_DEREFERENCE(val, ctx);
+        return std::visit(
+            overloads {
+                [](Tag const &tag) -> ILValue {
+                    return ILValue::integer(tag.tag_value, ILBaseType::W);
+                },
+                [&ctx, &deref, &tagged_union](auto const &) -> ILValue {
+                    auto tag_ptr { ILValue::pointer(++ctx.next_var) };
+                    auto tag_val { ILValue::local(++ctx.next_var, ILBaseType::W) };
+                    ctx += ExprDef { deref.get_value(), ILValue::integer(tagged_union.tag_offset(), ILBaseType::L), ILOperation::Add, tag_ptr },
+                        LoadDef { tag_ptr, tag_val };
+                    return tag_val;
+                } },
+            val.node->node);
+    };
+
+    auto lhs_value { TRY_EVAL(make_value(expr.lhs, lhs_type)) };
+    auto rhs_value { TRY_EVAL(make_value(expr.rhs, rhs_type)) };
+
+    ILOperation op;
+    switch (expr.op) {
+    case Operator::Equals:
+        op = ILOperation::Equals;
+        break;
+    case Operator::NotEqual:
+        op = ILOperation::NotEqual;
+        break;
+    case Operator::ConditionalUnwrap:
+    default:
+        fatal("Operator `{}` not implemented for Tagged Unions", Operator_name(expr.op));
+    }
+
+    ILValue ret = ILValue::local(++ctx.next_var, ILBaseType::W);
+    ctx += ExprDef { lhs_value, rhs_value, op, ret };
+    return QBEOperand(expr.node, ret);
+}
+
 GenResult qbe_operator(QBEBinExpr const &expr, QBEContext &ctx)
 {
     auto const &lhs_value_type = expr.lhs.node->bound_type->value_type();
@@ -573,21 +627,6 @@ GenResult qbe_operator(QBEUnaryExpr const &expr, SliceType const &slice, QBECont
     } break;
     default:
         NYI("QBE mapping for slice operator `{}`", Operator_name(expr.op));
-        break;
-    }
-}
-
-template<>
-GenResult qbe_operator(QBEUnaryExpr const &expr, TaggedUnionTag const &tagged_union_tag, QBEContext &ctx)
-{
-    auto operand = TRY_DEREFERENCE(expr.operand, ctx);
-    switch (expr.op) {
-    case Operator::Unwrap: {
-        tagged_union_must(operand, tagged_union_tag, ctx);
-        return unwrap_tagged_union(expr.node, operand, ctx);
-    } break;
-    default:
-        NYI("QBE mapping for optional operator `{}`", Operator_name(expr.op));
         break;
     }
 }

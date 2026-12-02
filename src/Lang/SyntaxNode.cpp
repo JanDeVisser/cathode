@@ -16,6 +16,7 @@
 #include <Util/TokenLocation.h>
 #include <Util/Utf8.h>
 
+#include <Lang/Lower.h>
 #include <Lang/Operator.h>
 #include <Lang/Parser.h>
 #include <Lang/SyntaxNode.h>
@@ -25,7 +26,7 @@ namespace Lang {
 
 using namespace Util;
 
-char const *SyntaxNodeType_name(SyntaxNodeType type)
+char const *tag(SyntaxNodeType type)
 {
     switch (type) {
 #undef S
@@ -33,6 +34,24 @@ char const *SyntaxNodeType_name(SyntaxNodeType type)
     case SyntaxNodeType::T: \
         return #T;
         SyntaxNodeTypes(S)
+#undef S
+            default : UNREACHABLE();
+    }
+}
+
+char const *SyntaxNodeType_name(SyntaxNodeType type)
+{
+    return tag(type);
+}
+
+char const *tag(ASTStatus status)
+{
+    switch (status) {
+#undef S
+#define S(T)           \
+    case ASTStatus::T: \
+        return #T;
+        ASTStatuses(S)
 #undef S
             default : UNREACHABLE();
     }
@@ -228,6 +247,33 @@ BindResult bind(ASTNode node)
             return retval;
         }
     }
+}
+
+ASTNode lower(ASTNode node)
+{
+    if (node == nullptr) {
+        return nullptr;
+    }
+    auto &parser { *(node.repo) };
+    trace(Lower, L"[->L] {:t}", node);
+    size_t stack_size { parser.namespaces.size() };
+    if (node->ns != nullptr) {
+        node->id.repo->push_namespace(node);
+    }
+    auto ret = std::visit(
+        [&node](auto &impl) {
+            return lower(node, impl);
+        },
+        node->node);
+    while (parser.namespaces.size() > stack_size) {
+        ret.repo->pop_namespace(node);
+    }
+    if (ret == nullptr) {
+        ret = node;
+        ret->status = ASTStatus::InternalError;
+    }
+    trace(Lower, L"[L->] {:t}", ret);
+    return ret;
 }
 }
 

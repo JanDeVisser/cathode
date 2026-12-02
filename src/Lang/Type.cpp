@@ -288,39 +288,6 @@ pType EnumType::underlying() const
     return underlying_type;
 }
 
-std::wstring TaggedUnionTag::to_string() const
-{
-    return std::format(L"TaggedUnion({}).{}({})", tagged_union->to_string(), value, payload->to_string());
-}
-
-std::wstring TaggedUnionTag::encode() const
-{
-    auto ret { tagged_union->encode() };
-    ret += value;
-    ret += payload->encode();
-    return ret;
-}
-
-intptr_t TaggedUnionTag::size_of() const
-{
-    return tagged_union->size_of();
-}
-
-intptr_t TaggedUnionTag::align_of() const
-{
-    return tagged_union->align_of();
-}
-
-pType TaggedUnionTag::underlying() const
-{
-    return get<TaggedUnionType>(tagged_union).underlying();
-}
-
-std::optional<std::wstring> TaggedUnionTag::label_for() const
-{
-    return get<TaggedUnionType>(tagged_union).label_for(value);
-}
-
 std::wstring TaggedUnionType::to_string() const
 {
     return std::format(L"TaggedUnion({} tags)", tags.size());
@@ -382,16 +349,6 @@ std::optional<int64_t> TaggedUnionType::value_for(std::wstring_view label) const
 std::optional<std::wstring> TaggedUnionType::label_for(int64_t value) const
 {
     return get<EnumType>(tag_type).label_for(value);
-}
-
-pType TaggedUnionType::tagged_union_tag_type(int64_t tag) const
-{
-    for (auto const &t : tags) {
-        if (t.value == tag) {
-            return t.taggedunion_tag;
-        }
-    }
-    return nullptr;
 }
 
 pType TaggedUnionType::payload_for(std::wstring_view label) const

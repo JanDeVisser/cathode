@@ -135,7 +135,7 @@ std::wostream &operator<<(std::wostream &os, CopyDef const &impl)
 
 std::wostream &operator<<(std::wostream &os, DbgFile const &impl)
 {
-    os << "dbgfile \"" << impl.name << '"';
+    os << "dbgfile \"" << impl.name << ".cth\"";
     return os;
 }
 

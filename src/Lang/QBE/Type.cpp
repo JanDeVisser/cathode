@@ -4,10 +4,6 @@
  * SPDX-License-Identifier: MIT
  */
 
-#include "Lang/Keyword.h"
-#include <ranges>
-#include <sstream>
-
 #include <Lang/Parser.h>
 #include <Lang/QBE/QBE.h>
 #include <Lang/Type.h>
@@ -234,11 +230,6 @@ void flatten_type(TaggedUnionType const &tagged_union, ILLayout &layout)
         });
     flatten_type(largest, layout);
     flatten_type(tagged_union.tag_type, layout);
-}
-
-void flatten_type(TaggedUnionTag const &tag_type, ILLayout &layout)
-{
-    flatten_type(tag_type.underlying(), layout);
 }
 
 void flatten_type(FloatType const &flt_type, ILLayout &layout)

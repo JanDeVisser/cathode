@@ -15,6 +15,70 @@
 
 namespace Util {
 
+template<>
+std::string as_utf8(std::string_view const &s)
+{
+    return std::string { s };
+}
+
+template<>
+std::string as_utf8(std::wstring_view const &s)
+{
+    if (auto result_maybe = to_utf8(s); !result_maybe.has_value()) {
+        abort();
+    } else {
+        return result_maybe.value();
+    }
+}
+
+template<>
+std::string as_utf8(std::string const &s)
+{
+    return s;
+}
+
+template<>
+std::string as_utf8(std::wstring const &s)
+{
+    if (auto result_maybe = to_utf8(s); !result_maybe.has_value()) {
+        abort();
+    } else {
+        return result_maybe.value();
+    }
+}
+
+template<>
+std::wstring as_wstring(std::string_view const &s)
+{
+    if (auto result_maybe = to_wstring(s); !result_maybe.has_value()) {
+        abort();
+    } else {
+        return result_maybe.value();
+    }
+}
+
+template<>
+std::wstring as_wstring(std::wstring_view const &s)
+{
+    return { std::wstring { s } };
+}
+
+template<>
+std::wstring as_wstring(std::string const &s)
+{
+    if (auto result_maybe = to_wstring(s); !result_maybe.has_value()) {
+        abort();
+    } else {
+        return result_maybe.value();
+    }
+}
+
+template<>
+std::wstring as_wstring(std::wstring const &s)
+{
+    return s;
+}
+
 size_t utf32_length(std::string_view const &s)
 {
     size_t ret = 0;
@@ -200,4 +264,15 @@ Result<std::wstring> read_utf8(std::ifstream &is)
     }
 }
 
+std::wstring demangle(char const *type_name)
+{
+    int          status;
+    auto         realname = abi::__cxa_demangle(type_name, 0, 0, &status);
+    std::wstring ret { as_wstring(type_name) };
+    if (!status) {
+        ret = as_wstring(realname);
+    }
+    free(realname);
+    return ret;
+}
 }

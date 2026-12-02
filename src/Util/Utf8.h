@@ -8,6 +8,7 @@
 
 #include <cxxabi.h>
 #include <expected>
+#include <print>
 #include <string>
 #include <string_view>
 
@@ -29,20 +30,9 @@ std::string as_utf8(std::basic_string_view<T> const &)
 }
 
 template<>
-inline std::string as_utf8(std::string_view const &s)
-{
-    return std::string { s };
-}
-
+std::string as_utf8(std::string_view const &s);
 template<>
-inline std::string as_utf8(std::wstring_view const &s)
-{
-    if (auto result_maybe = to_utf8(s); !result_maybe.has_value()) {
-        abort();
-    } else {
-        return result_maybe.value();
-    }
-}
+std::string as_utf8(std::wstring_view const &s);
 
 template<class T>
 std::string as_utf8(std::basic_string<T> const &)
@@ -51,20 +41,9 @@ std::string as_utf8(std::basic_string<T> const &)
 }
 
 template<>
-inline std::string as_utf8(std::string const &s)
-{
-    return s;
-}
-
+std::string as_utf8(std::string const &s);
 template<>
-inline std::string as_utf8(std::wstring const &s)
-{
-    if (auto result_maybe = to_utf8(s); !result_maybe.has_value()) {
-        abort();
-    } else {
-        return result_maybe.value();
-    }
-}
+std::string as_utf8(std::wstring const &s);
 
 inline std::string as_utf8(char const *s)
 {
@@ -83,20 +62,9 @@ std::wstring as_wstring(std::basic_string_view<T> const &)
 }
 
 template<>
-inline std::wstring as_wstring(std::string_view const &s)
-{
-    if (auto result_maybe = to_wstring(s); !result_maybe.has_value()) {
-        abort();
-    } else {
-        return result_maybe.value();
-    }
-}
-
+std::wstring as_wstring(std::string_view const &s);
 template<>
-inline std::wstring as_wstring(std::wstring_view const &s)
-{
-    return { std::wstring { s } };
-}
+std::wstring as_wstring(std::wstring_view const &s);
 
 template<class T>
 std::wstring as_wstring(std::basic_string<T> const &)
@@ -105,20 +73,9 @@ std::wstring as_wstring(std::basic_string<T> const &)
 }
 
 template<>
-inline std::wstring as_wstring(std::string const &s)
-{
-    if (auto result_maybe = to_wstring(s); !result_maybe.has_value()) {
-        abort();
-    } else {
-        return result_maybe.value();
-    }
-}
-
+std::wstring as_wstring(std::string const &s);
 template<>
-inline std::wstring as_wstring(std::wstring const &s)
-{
-    return s;
-}
+std::wstring as_wstring(std::wstring const &s);
 
 inline std::wstring as_wstring(char const *s)
 {
@@ -130,18 +87,12 @@ inline std::wstring as_wstring(wchar_t const *s)
     return as_wstring(std::wstring_view { s });
 }
 
+std::wstring demangle(char const *type_name);
+
 template<typename T>
 std::wstring demangle()
 {
-    int          status;
-    auto const  *type_name = typeid(T).name();
-    auto         realname = abi::__cxa_demangle(type_name, 0, 0, &status);
-    std::wstring ret { as_wstring(type_name) };
-    if (!status) {
-        ret = as_wstring(realname);
-    }
-    free(realname);
-    return ret;
+    return demangle(typeid(T).name());
 }
 
 }

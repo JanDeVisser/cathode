@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include <cstdint>
 #include <iostream>
 #include <ranges>
 #include <sstream>
@@ -198,6 +199,9 @@ template<>
 void dump(ASTNode const &, SwitchCase const &impl, std::ostream &os, int indent)
 {
     dump(impl.case_value, os, indent + 4);
+    if (auto *var_decl { std::get_if<ASTNode>(&impl.capture) }; var_decl != nullptr && (*var_decl) != nullptr) {
+        dump(*var_decl, os, indent + 4);
+    }
     dump(impl.statement, os, indent + 4);
 }
 
@@ -295,9 +299,16 @@ std::string to_string(ASTNode const &, Number const &impl, bool)
 {
     std::stringstream os;
     std::visit(
-        [&os](auto v) {
-            os << v;
-        },
+        overloads {
+            [&os](uint8_t v) {
+                os << static_cast<int>(v);
+            },
+            [&os](int8_t v) {
+                os << static_cast<int>(v);
+            },
+            [&os](auto v) {
+                os << v;
+            } },
         impl.value);
     os << " <" << impl.value.index() << ">";
     return os.str();
@@ -489,9 +500,6 @@ std::string to_string(ASTNode const &n, TagPayload const &impl, bool)
     if (n->bound_type) {
         std::visit(
             overloads {
-                [&ss](TaggedUnionTag const &tag_type) -> void {
-                    ss << "=" << as_utf8(tag_type.label_for().value_or(L"??"));
-                },
                 [&ss, &impl](enumerated_type auto const &enoom) -> void {
                     ss << "=" << as_utf8(enoom.label_for(impl.tag_value).value_or(L"??"));
                 },

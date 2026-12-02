@@ -7,6 +7,7 @@
 #include <Lang/Operator.h>
 #include <Lang/Parser.h>
 #include <Lang/SyntaxNode.h>
+#include <Lang/Type.h>
 
 namespace Lang {
 
@@ -25,8 +26,10 @@ std::vector<BinaryOperator> binary_ops {
     { TypeKind::IntType, Operator::Equals, PseudoType::Lhs, PseudoType::Boolean },
     { TypeKind::FloatType, Operator::Equals, PseudoType::Lhs, PseudoType::Boolean },
     { TypeKind::OptionalType, Operator::Equals, TypeKind::VoidType, PseudoType::Boolean },
+    { TypeKind::TaggedUnionType, Operator::Equals, PseudoType::Lhs, PseudoType::Boolean },
     { TypeKind::IntType, Operator::NotEqual, PseudoType::Lhs, PseudoType::Boolean },
     { TypeKind::FloatType, Operator::NotEqual, PseudoType::Lhs, PseudoType::Boolean },
+    { TypeKind::TaggedUnionType, Operator::NotEqual, PseudoType::Lhs, PseudoType::Boolean },
     { TypeKind::IntType, Operator::Less, PseudoType::Lhs, PseudoType::Boolean },
     { TypeKind::FloatType, Operator::Less, PseudoType::Lhs, PseudoType::Boolean },
     { TypeKind::IntType, Operator::LessEqual, PseudoType::Lhs, PseudoType::Boolean },
@@ -45,6 +48,8 @@ std::vector<BinaryOperator> binary_ops {
     { TypeKind::OptionalType, Operator::LogicalOr, PseudoType::Refer, PseudoType::Refer },
     { TypeKind::ResultType, Operator::LogicalOr, PseudoType::Refer, PseudoType::Refer },
     { TypeKind::TaggedUnionType, Operator::LogicalOr, PseudoType::Refer, PseudoType::Refer },
+    { TypeKind::TaggedUnionType, Operator::ConditionalUnwrap, TypeKind::TaggedUnionType, PseudoType::Refer },
+    { TypeKind::TaggedUnionType, Operator::UnconditionalUnwrap, TypeKind::TaggedUnionType, PseudoType::Refer }
 };
 
 std::vector<UnaryOperator> unary_ops = {
@@ -63,7 +68,7 @@ std::vector<UnaryOperator> unary_ops = {
     { Operator::Length, TypeKind::EnumType, PseudoType::String },
     { Operator::Unwrap, TypeKind::OptionalType, PseudoType::Refer },
     { Operator::Unwrap, TypeKind::ResultType, PseudoType::Refer },
-    { Operator::Unwrap, TypeKind::TaggedUnionTag, PseudoType::Refer },
+    { Operator::Unwrap, TypeKind::TaggedUnionType, PseudoType::Refer },
     { Operator::UnwrapError, TypeKind::ResultType, PseudoType::Error },
 };
 
@@ -149,16 +154,16 @@ bool BinaryOperator::matches(ASTNode const &node, pType const &concrete_lhs, pTy
     return lhs.matches(node, concrete_lhs, concrete_rhs) && rhs.matches(node, concrete_rhs, concrete_lhs);
 }
 
-pType BinaryOperator::return_type(ASTNode const &node, pType const &lhs_type, pType const &rhs_type) const
+pType BinaryOperator::return_type(ASTNode const &lhs_node, ASTNode const &rhs_node, pType const &lhs_type, pType const &rhs_type) const
 {
     auto lhs_value_type = lhs_type->value_type();
     auto rhs_value_type = (rhs_type != nullptr) ? rhs_type->value_type() : nullptr;
     return std::visit(
         overloads {
-            [](TypeKind const &t) -> pType {
+            [](TypeKind const &) -> pType {
                 UNREACHABLE();
             },
-            [&lhs_value_type, &rhs_value_type, &node](PseudoType pseudo_type) -> pType {
+            [&lhs_value_type, &rhs_value_type, &rhs_node](PseudoType pseudo_type) -> pType {
                 switch (pseudo_type) {
                 case PseudoType::Boolean:
                     return TypeRegistry::boolean;
@@ -171,21 +176,21 @@ pType BinaryOperator::return_type(ASTNode const &node, pType const &lhs_type, pT
                 case PseudoType::Refer:
                     return std::visit(
                         overloads {
-                            [](OptionalType const &optional) -> pType {
+                            [](OptionalType const &optional, auto const &) -> pType {
                                 return optional.type;
                             },
-                            [](ResultType const &result) -> pType {
+                            [](ResultType const &result, auto const &) -> pType {
                                 return result.success;
                             },
-                            [&node](TaggedUnionType const &tagged_union) -> pType {
-                                assert(is<Tag>(node));
-                                auto const &tag { get<Tag>(node) };
+                            [&rhs_node](TaggedUnionType const &, TaggedUnionType const &tagged_union) -> pType {
+                                assert(is<Tag>(rhs_node));
+                                auto const &tag { get<Tag>(rhs_node) };
                                 return TypeRegistry::the().referencing(tagged_union.payload_for(tag.tag_value));
                             },
-                            [](auto const &) -> pType {
+                            [](auto const &, auto const &) -> pType {
                                 UNREACHABLE();
                             } },
-                        lhs_value_type->description);
+                        lhs_value_type->description, rhs_value_type->description);
                 case PseudoType::Error:
                     return get<ResultType>(lhs_value_type).error;
                 case PseudoType::Lhs:

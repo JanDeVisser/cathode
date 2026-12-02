@@ -408,6 +408,14 @@ struct ILValue {
 
     ILType       type { ILBaseType::V };
     ILValueInner inner;
+
+    bool can_reference() const
+    {
+        return std::holds_alternative<Temporary>(inner)
+            || std::holds_alternative<Variable>(inner)
+            || std::holds_alternative<Parameter>(inner)
+            || std::holds_alternative<Global>(inner);
+    }
 };
 
 using ILValues = ILValue::ILValues;
@@ -1090,6 +1098,7 @@ struct QBEUnaryExpr {
         })
 
 using GenResult = QBEOperand::GenResult;
+using ILValueResult = std::expected<ILValue, std::wstring>;
 
 void                                   qbe_abort(std::wstring_view const &message, QBEContext &ctx);
 void                                   check_tagged_union(QBEOperand const &val, TaggedUnionType const &tagged_union, int64_t value, QBELabel const &value_not_ok, QBELabel const &value_ok, QBEContext &ctx);

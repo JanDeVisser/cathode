@@ -10,6 +10,7 @@
 #include <Util/StringUtil.h>
 #include <Util/Utf8.h>
 
+#include <Lang/Lower.h>
 #include <Lang/Operator.h>
 #include <Lang/Parser.h>
 #include <Lang/QBE/QBE.h>
@@ -147,20 +148,7 @@ BindResult BinaryExpression::bind(ASTNode const &n) const
             auto const &label = get<Identifier>(rhs).identifier;
             if (auto res = std::visit(
                     overloads {
-                        [&label, this, &n, &type_type](TaggedUnionType const &t) -> std::expected<ASTNode, LangError> {
-                            if (auto v = t.value_for(label); v) {
-                                auto ret = make_node<Tag>(n, *v);
-                                ret->bound_type = type_type;
-                                ret->status = ASTStatus::Bound;
-                                return ret;
-                            }
-                            return std::unexpected(
-                                LangError {
-                                    rhs->location,
-                                    as_utf8(std::format(L"Unknown tagged union value `{}`", label)),
-                                });
-                        },
-                        [&label, this, &n, &type_type](EnumType const &t) -> std::expected<ASTNode, LangError> {
+                        [&label, this, &n, &type_type](enumerated_type auto const &t) -> std::expected<ASTNode, LangError> {
                             if (auto v = t.value_for(label); v) {
                                 auto ret = make_node<Tag>(n, *v);
                                 ret->bound_type = type_type;
@@ -184,7 +172,7 @@ BindResult BinaryExpression::bind(ASTNode const &n) const
                 !res) {
                 return parser.bind_error(res.error());
             } else {
-                return type_type;
+                return res.value()->bound_type;
             };
         }
         if ((lhs_type->kind() != TypeKind::ModuleType) && (lhs_type->kind() != TypeKind::ReferenceType && !is<Identifier>(lhs))) {
@@ -227,7 +215,7 @@ BindResult BinaryExpression::bind(ASTNode const &n) const
                         return TypeRegistry::the().referencing(struct_field->type);
                     }
                 },
-                [&parser, this, &lhs_value_type, &n](TaggedUnionType const &tagged_union) -> BindResult {
+                [&parser, this, &lhs_type, &lhs_value_type, &n](TaggedUnionType const &tagged_union) -> BindResult {
                     if (!is<Identifier>(rhs)) {
                         return parser.bind_error(rhs->location,
                             "The right-hand side of a member access must be an identifier");
@@ -235,7 +223,7 @@ BindResult BinaryExpression::bind(ASTNode const &n) const
                     auto const &label = get<Identifier>(rhs).identifier;
                     if (auto v = tagged_union.value_for(label); v) {
                         make_node<TagOf>(n, lhs_value_type, lhs, *v, parser.make_node<Dummy>());
-                        return tagged_union.tagged_union_tag_type(*v);
+                        return lhs_type;
                     }
                     return parser.bind_error(
                         rhs->location,
@@ -255,10 +243,10 @@ BindResult BinaryExpression::bind(ASTNode const &n) const
 
     if (op == Operator::Assign) {
         if (is<TaggedUnionType>(lhs_value_type) && is<Tag>(lhs)) {
-            auto const        &tagged_union { get<TaggedUnionType>(lhs_value_type) };
+            auto const        &tag_type { get<TaggedUnionType>(lhs_value_type) };
             auto const        &tag_value { get<Tag>(lhs) };
-            auto const        &payload_type { tagged_union.payload_for(tag_value.tag_value) };
-            std::wstring const label { tagged_union.label_for(tag_value.tag_value).value_or(L"??") };
+            auto const        &payload_type { tag_type.payload_for(tag_value.tag_value) };
+            std::wstring const label { tag_type.label_for(tag_value.tag_value).value_or(L"??") };
             if (payload_type == nullptr || payload_type == TypeRegistry::void_) {
                 return parser.bind_error(
                     n->location,
@@ -272,7 +260,7 @@ BindResult BinaryExpression::bind(ASTNode const &n) const
                     label, payload_type->name, rhs_value_type->name);
             }
             make_node<TagPayload>(n, tag_value.tag_value, rhs);
-            return lhs_value_type;
+            return lhs_type;
         } else if (is<BinaryExpression>(lhs)) {
             auto const &member_access { get<BinaryExpression>(lhs) };
             if (member_access.op != Operator::MemberAccess || !is<StructType>(member_access.lhs->bound_type->value_type())) {
@@ -302,19 +290,20 @@ BindResult BinaryExpression::bind(ASTNode const &n) const
 
     if (op == Operator::LogicalOr && is<TagOf>(lhs)) {
         auto const &tag_of { get<TagOf>(lhs) };
-        auto const &tag_type { get<TaggedUnionTag>(lhs_value_type) };
-        if (!tag_type.payload || tag_type.payload == TypeRegistry::void_) {
+        auto const &tag_type { get<TaggedUnionType>(lhs_value_type) };
+        auto const &payload { tag_type.payload_for(tag_of.tag_value) };
+        if (!payload || payload == TypeRegistry::void_) {
             return parser.bind_error(
                 lhs->location,
                 "Conditional unwrap operator requires a tag type with a payload as left hand side");
         }
-        if (!rhs_value_type->assignable_to(tag_type.payload) || !rhs_value_type->compatible(tag_type.payload)) {
+        if (!rhs_value_type->assignable_to(payload) || !rhs_value_type->compatible(payload)) {
             return parser.bind_error(
                 lhs->location,
                 "Right-hand side of conditional unwrap operator is different from left-hand tag type payload");
         }
         make_node<TagOf>(n, tag_of.tagged_union, tag_of.operand, tag_of.tag_value, rhs);
-        return tag_type.payload;
+        return payload;
     }
 
     if (op == Operator::Cast) {
@@ -375,7 +364,7 @@ BindResult BinaryExpression::bind(ASTNode const &n) const
     auto check_operators = [this](Operator op, pType op_lhs_type, pType op_rhs_type) -> pType {
         for (auto const &o : binary_ops) {
             if (op == o.op && o.matches(lhs, op_lhs_type, op_rhs_type)) {
-                return o.return_type(lhs, op_lhs_type, op_rhs_type);
+                return o.return_type(lhs, rhs, op_lhs_type, op_rhs_type);
             }
         }
         return nullptr;
@@ -405,6 +394,14 @@ BindResult BinaryExpression::bind(ASTNode const &n) const
         rhs_value_type->name);
 }
 
+template<>
+ASTNode lower(ASTNode n, BinaryExpression &impl)
+{
+    impl.lhs = TRY_LOWER(impl.lhs);
+    impl.rhs = TRY_LOWER(impl.rhs);
+    return n;
+}
+
 ExpressionList::ExpressionList(ASTNodes expressions)
     : expressions(std::move(expressions))
 {
@@ -418,6 +415,15 @@ ASTNode ExpressionList::normalized(ASTNode const &n) const
 BindResult ExpressionList::bind(ASTNode const &) const
 {
     return TypeRegistry::the().typelist_of(try_bind_nodes(expressions));
+}
+
+template<>
+ASTNode lower(ASTNode n, ExpressionList &impl)
+{
+    for (auto ix = 0ul; ix < impl.expressions.size(); ++ix) {
+        impl.expressions[ix] = TRY_LOWER(impl.expressions[ix]);
+    }
+    return n;
 }
 
 UnaryExpression::UnaryExpression(Operator const op, ASTNode operand)
@@ -455,19 +461,20 @@ BindResult UnaryExpression::bind(ASTNode const &n) const
     }
     if (op == Operator::Unwrap && is<TagOf>(operand)) {
         auto const &tag_of { get<TagOf>(operand) };
-        auto const &tag_type { get<TaggedUnionTag>(operand_value_type) };
-        if (!tag_type.payload || tag_type.payload == TypeRegistry::void_) {
+        auto const &tag_type { get<TaggedUnionType>(operand_value_type) };
+        auto const &payload { tag_type.payload_for(tag_of.tag_value) };
+        if (!payload || payload == TypeRegistry::void_) {
             return parser.bind_error(
                 n->location,
                 "Unwrap operator requires a tag type with a payload");
         }
         auto abort_node = parser.make_node<Abort>(
             std::format(L"Expected value `{}` ({}) of type `{}` at location {}:{}",
-                *tag_type.label_for(), tag_type.value, operand_value_type, n->location.line, n->location.column));
+                *tag_type.label_for(tag_of.tag_value), tag_of.tag_value, operand_value_type, n->location.line, n->location.column));
         abort_node = normalize(abort_node);
         TRY_BIND(abort_node);
         make_node<TagOf>(n, tag_of.tagged_union, tag_of.operand, tag_of.tag_value, abort_node);
-        return tag_type.payload;
+        return payload;
     }
     for (auto const &[oper, the_operand, result] : unary_ops) {
 
@@ -511,19 +518,6 @@ BindResult UnaryExpression::bind(ASTNode const &n) const
                                         }
                                         return TypeRegistry::the().referencing(t);
                                     },
-                                    [this, &parser, &n](TaggedUnionTag const &tag_type) -> BindResult {
-                                        assert(operand->type() == SyntaxNodeType::TagOf);
-                                        auto const &tag { get<TagOf>(operand) };
-                                        auto const &t { tag_type.payload };
-                                        if (t == nullptr) {
-                                            return parser.bind_error(
-                                                n->location,
-                                                L"Cannot take reference to value `{}` of tagged union `{}` because it takes no payload",
-                                                get<TaggedUnionType>(tag_type.tagged_union).label_for(tag.tag_value).value_or(L"??"),
-                                                operand->bound_type->to_string());
-                                        }
-                                        return TypeRegistry::the().referencing(t);
-                                    },
                                     [](auto const &) -> BindResult {
                                         UNREACHABLE();
                                         return TypeRegistry::void_;
@@ -554,4 +548,10 @@ BindResult UnaryExpression::bind(ASTNode const &n) const
         operand_type->name);
 }
 
+template<>
+ASTNode lower(ASTNode n, UnaryExpression &impl)
+{
+    impl.operand = TRY_LOWER(impl.operand);
+    return n;
+}
 }

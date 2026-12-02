@@ -130,12 +130,6 @@ BindResult Enum::bind(ASTNode const &n) const
     }
     tagged_union.tag_type = enum_type;
     auto ret = make_type(name, tagged_union);
-    auto &tu = std::get<TaggedUnionType>(ret->description);
-    for (auto &tag : tu.tags) {
-        tag.taggedunion_tag = make_type(
-            std::format(L"{}.{}", name, *enoom.label_for(tag.value)),
-            TaggedUnionTag { ret, tag.value, tag.payload });
-    }
     parser.register_type(name, ret);
     return make_type(name, TypeType { .type = ret });
 }

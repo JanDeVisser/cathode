@@ -178,8 +178,9 @@ void assign(pFrame const &frame, ILValue const &val_ref, QBEValue const &v)
             },
             [frame, &v](ILValue::Parameter const &parameter) {
                 if (frame->variables.size() < static_cast<size_t>(parameter.index + 1)) {
-                    frame->variables[parameter.index] = v;
+                    frame->variables.resize(parameter.index + 1);
                 }
+                frame->variables[parameter.index] = v;
             },
             [](auto const &inner) {
                 fatal("Execute::assign({})", typeid(decltype(inner)).name());

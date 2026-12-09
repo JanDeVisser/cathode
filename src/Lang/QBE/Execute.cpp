@@ -165,7 +165,9 @@ void assign(pFrame const &frame, ILValue const &val_ref, QBEValue const &v)
                 frame->temporaries[temp.index] = v;
             },
             [frame, &v](ILValue::Variable const &variable) {
-                frame->variables.resize(variable.index + 1);
+                if (frame->variables.size() < static_cast<size_t>(variable.index + 1)) {
+                    frame->variables.resize(variable.index + 1);
+                }
                 frame->variables[variable.index] = v;
             },
             [frame, &v](ILValue::ReturnValue const &) {
@@ -175,7 +177,9 @@ void assign(pFrame const &frame, ILValue const &val_ref, QBEValue const &v)
                 frame->break_block = v;
             },
             [frame, &v](ILValue::Parameter const &parameter) {
-                frame->variables[parameter.index] = v;
+                if (frame->variables.size() < static_cast<size_t>(parameter.index + 1)) {
+                    frame->variables[parameter.index] = v;
+                }
             },
             [](auto const &inner) {
                 fatal("Execute::assign({})", typeid(decltype(inner)).name());

@@ -119,11 +119,11 @@ GenResult generate_for_loop(ASTNode const &n, ForStatement const &impl, SliceIte
         auto        range_ended { ILValue::local(++ctx.next_var, ILBaseType::W) };
         auto        offset { ILValue::local(++ctx.next_var, ILBaseType::L) };
         ctx += ExprDef { ILValue::integer(0, ILBaseType::L), len, ILOperation::Equals, range_empty },
-            JnzDef { range_empty, QBELabel { LabelType::Top, n }, QBELabel { LabelType::End, n } },
+            JnzDef { range_empty, QBELabel { LabelType::End, n }, QBELabel { LabelType::Top, n } },
             LabelDef { LabelType::Top, n },
             ExprDef { counter, ILValue::integer(size_of(slice_of), ILBaseType::L), ILOperation::Mul, offset },
-            ExprDef { str_ptr, offset, ILOperation::Add, range_var.get_value() },
-            TRY_GENERATE(impl.statement, ctx);
+            ExprDef { str_ptr, offset, ILOperation::Add, range_var.get_value() };
+        TRY_GENERATE(impl.statement, ctx);
         ctx += ExprDef { counter, ILValue::integer(1, ILBaseType::L), ILOperation::Add, counter },
             ExprDef { counter, len, ILOperation::Less, range_ended },
             JnzDef { range_ended, QBELabel { LabelType::Top, n }, QBELabel { LabelType::End, n } };

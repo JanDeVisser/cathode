@@ -1,10 +1,9 @@
 func foo(x: bool) i64 {
-    defer puts("One\n");
     if x {
-        return 0;
+         puts("If\n")
+         return 0;
     }
-    defer puts("Two\n")
-    puts("Three\n")
+    puts("Else\n")
     return 1;
 }
 

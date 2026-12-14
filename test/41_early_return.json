@@ -1,0 +1,11 @@
+{
+  "name": "41_early_return",
+  "comptime_stdout": [],
+  "comptime_stderr": [],
+  "stdout": [
+    "If"
+  ],
+  "stderr": [],
+  "exit": 0,
+  "args": []
+}

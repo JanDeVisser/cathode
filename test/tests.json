@@ -38,5 +38,6 @@
   "37_iterate_enum",
   "38_switch_tagged_union",
   "39_iterate_slice",
-  "40_defer"
+  "40_defer",
+  "41_early_return"
 ]

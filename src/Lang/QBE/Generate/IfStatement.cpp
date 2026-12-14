@@ -10,6 +10,7 @@ GenResult generate_qbe_node(ASTNode const &n, IfStatement const &impl, QBEContex
         cond_false = LabelType::Else;
     }
     auto condition_var = TRY_GENERATE(impl.condition, ctx);
+    condition_var = TRY_DEREFERENCE(condition_var, ctx);
     if (impl.condition->bound_type != TypeRegistry::boolean) {
         if (auto res = cast(condition_var, TypeRegistry::boolean, ctx); !res.has_value()) {
             return res;
